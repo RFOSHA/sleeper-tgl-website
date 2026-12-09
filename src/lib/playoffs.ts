@@ -26,11 +26,39 @@ export const PLAYOFF_ROUNDS = [
 ] as const;
 
 /**
- * Leave empty to seed the bracket automatically (top 16 by regular-season
- * points). To lock the field by hand instead, list exactly 16 Sleeper display
- * names here, best seed first — they then override the automatic seeding.
+ * The locked playoff field, best seed first. Leave this empty to fall back to
+ * automatic seeding (top 16 by regular-season points).
+ *
+ * Names are matched against each manager's Sleeper display name OR their team
+ * name, case-insensitively, so either spelling works. Anything that matches
+ * nothing comes back in the API's `unmatched` list.
  */
-export const MANUAL_FIELD: string[] = [];
+/**
+ * How the locked field above is seeded.
+ *  false - seed the 16 by regular-season points, Weeks 1..REGULAR_SEASON_END_WEEK
+ *          (the list below is then just the membership, order ignored).
+ *  true  - the list below IS the seed order, best seed first.
+ */
+export const MANUAL_FIELD_IS_SEED_ORDER = false;
+
+export const MANUAL_FIELD: string[] = [
+  "claytonyingling",
+  "Bartoneone",
+  "JZarrella",
+  "Max195848",
+  "Jefferson Air Raid", // team name for CMarcellus87 (SL2)
+  "lauradsports",
+  "MD1340",
+  "reyramos92",
+  "dylanchorice",
+  "eazybeasy",
+  "shmets",
+  "corybaldwin",
+  "krausser",
+  "PeakedInHighSkool",
+  "JewaTagovailoa",
+  "agiger",
+];
 
 export type EntryStatus =
   | "advancing"
@@ -63,6 +91,8 @@ export type PlayoffData = {
   currentWeek: number;
   seedingThroughWeek: number;
   fieldSource: "auto" | "manual";
+  /** MANUAL_FIELD names that matched no Sleeper manager. */
+  unmatched: string[];
   rounds: PlayoffRound[];
   champion: string | null;
   updatedAt: string;

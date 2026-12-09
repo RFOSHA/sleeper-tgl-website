@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   LEAGUES,
   MANUAL_FIELD,
+  MANUAL_FIELD_IS_SEED_ORDER,
   PLAYOFF_ROUNDS,
   REGULAR_SEASON_END_WEEK,
   type EntryStatus,
@@ -12,7 +13,11 @@ import {
 export const revalidate = 900; // 15 minutes
 
 type SleeperRoster = { roster_id: number; owner_id: string };
-type SleeperUser = { user_id: string; display_name: string };
+type SleeperUser = {
+  user_id: string;
+  display_name: string;
+  metadata?: { team_name?: string };
+};
 type SleeperMatchup = { roster_id: number; points: number };
 
 type Manager = { manager: string; sl: string };
@@ -41,6 +46,10 @@ export async function GET(req: NextRequest) {
 
   // ---- roster -> manager for every league -------------------------------
   const rosterKey = new Map<string, Manager>(); // `${leagueId}:${rosterId}`
+  // Lets MANUAL_FIELD be written with either a display name or a team name.
+  const alias = new Map<string, string>(); // normalized name -> display name
+  const norm = (s: string) => s.trim().toLowerCase();
+
   await Promise.all(
     Object.entries(LEAGUES).map(async ([leagueId, sl]) => {
       const [rosters, users] = await Promise.all([
@@ -51,6 +60,12 @@ export async function GET(req: NextRequest) {
       const names = Object.fromEntries(
         (users as SleeperUser[]).map((u) => [u.user_id, u.display_name])
       );
+      for (const u of users as SleeperUser[]) {
+        alias.set(norm(u.display_name), u.display_name);
+        const team = u.metadata?.team_name;
+        // A display name always wins over somebody else's team name.
+        if (team && !alias.has(norm(team))) alias.set(norm(team), u.display_name);
+      }
       for (const r of rosters as SleeperRoster[]) {
         rosterKey.set(`${leagueId}:${r.roster_id}`, {
           manager: names[r.owner_id] ?? `Roster ${r.roster_id}`,
@@ -93,16 +108,29 @@ export async function GET(req: NextRequest) {
   let seeds: string[];
   let fieldSource: "auto" | "manual" = "auto";
 
-  if (MANUAL_FIELD.length > 0) {
-    seeds = MANUAL_FIELD.slice(0, fieldSize);
-    fieldSource = "manual";
-  } else {
-    const seasonTotals = new Map<string, number>();
-    for (const week of seedingWeeks) {
-      for (const [manager, pts] of weekPoints.get(week) ?? []) {
-        seasonTotals.set(manager, (seasonTotals.get(manager) ?? 0) + pts);
-      }
+  const unmatched: string[] = [];
+
+  const seasonTotals = new Map<string, number>();
+  for (const week of seedingWeeks) {
+    for (const [manager, pts] of weekPoints.get(week) ?? []) {
+      seasonTotals.set(manager, (seasonTotals.get(manager) ?? 0) + pts);
     }
+  }
+
+  if (MANUAL_FIELD.length > 0) {
+    fieldSource = "manual";
+    seeds = [];
+    for (const name of MANUAL_FIELD.slice(0, fieldSize)) {
+      const resolved = alias.get(norm(name));
+      if (resolved) seeds.push(resolved);
+      else unmatched.push(name);
+    }
+    // The list is the membership; unless it is declared to be seed order,
+    // rank it the way the rest of the site ranks - regular-season points.
+    if (!MANUAL_FIELD_IS_SEED_ORDER) {
+      seeds.sort((a, b) => (seasonTotals.get(b) ?? 0) - (seasonTotals.get(a) ?? 0));
+    }
+  } else {
     seeds = [...seasonTotals.entries()]
       .sort((a, b) => b[1] - a[1])
       .slice(0, fieldSize)
@@ -176,6 +204,7 @@ export async function GET(req: NextRequest) {
     currentWeek,
     seedingThroughWeek: REGULAR_SEASON_END_WEEK,
     fieldSource,
+    unmatched,
     rounds: out,
     champion,
     updatedAt: new Date().toISOString(),

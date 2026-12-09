@@ -116,6 +116,8 @@ export default function PlayoffsLivePage() {
                       ? "Final results"
                       : round.state === "live"
                       ? "Live playoff standings"
+                      : round.entries.length === 0
+                      ? `Field is set by the Week ${round.week - 1} results`
                       : "Seeded field — awaiting kickoff"}
                   </p>
                   <div className="flex items-center justify-center gap-2 mt-2 text-sm text-gray-500">
@@ -129,19 +131,34 @@ export default function PlayoffsLivePage() {
                   </div>
                 </div>
 
-                <div className="grid lg:grid-cols-3 gap-6 items-start">
-                  <div className="lg:col-span-2">
-                    <StandingsTable round={round} />
+                {round.entries.length === 0 ? (
+                  // The field for this round is whoever survives the one before it,
+                  // so there is nothing to list until that round is final.
+                  <div className="bg-gray-900 border border-gray-800 border-dashed rounded-xl px-6 py-12 text-center">
+                    <div className="text-4xl">⏳</div>
+                    <div className="mt-3 text-lg font-semibold text-white">
+                      Waiting on Week {round.week - 1}
+                    </div>
+                    <p className="text-sm text-gray-400 mt-1 max-w-md mx-auto">
+                      The top {round.field} from Week {round.week - 1} carry into{" "}
+                      {round.name}. They appear here as soon as that week is final.
+                    </p>
                   </div>
-                  <AtAGlance round={round} />
-                </div>
+                ) : (
+                  <div className="grid lg:grid-cols-3 gap-6 items-start">
+                    <div className="lg:col-span-2">
+                      <StandingsTable round={round} />
+                    </div>
+                    <AtAGlance round={round} />
+                  </div>
+                )}
               </>
             )}
 
             <p className="text-center text-xs text-gray-600 mt-8">
               {data.fieldSource === "auto"
                 ? `Field seeded by regular-season points across all 5 SLs, Weeks 1–${data.seedingThroughWeek}.`
-                : "Field set manually in src/lib/playoffs.ts."}{" "}
+                : `The ${data.rounds[0]?.field ?? 16}-team playoff field is locked.`}{" "}
               Each round advances on that week&apos;s points alone.
             </p>
           </>

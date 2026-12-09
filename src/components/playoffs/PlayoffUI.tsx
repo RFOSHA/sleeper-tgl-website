@@ -221,7 +221,6 @@ function Row({ entry }: { entry: PlayoffEntry }) {
       <div className="text-gray-400 font-semibold tabular-nums">{entry.rank}</div>
       <div className="font-medium truncate" title={entry.manager}>
         {entry.manager}
-        <span className="ml-2 text-[11px] text-gray-500">#{entry.seed} seed</span>
       </div>
       <div>
         <SlBadge sl={entry.sl} />

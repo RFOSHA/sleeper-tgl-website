@@ -175,9 +175,11 @@ export default function PlayoffsPathPage() {
             </div>
 
             <p className="text-center text-xs text-gray-600 mt-8">
-              Field seeded by regular-season points across all 5 SLs, Weeks 1–
-              {data.seedingThroughWeek}. Each round advances on that week&apos;s points
-              alone. Currently Week {data.currentWeek}.
+              {data.fieldSource === "auto"
+                ? `Field seeded by regular-season points across all 5 SLs, Weeks 1–${data.seedingThroughWeek}.`
+                : `The ${data.rounds[0]?.field ?? 16}-team playoff field is locked.`}{" "}
+              Each round advances on that week&apos;s points alone. Currently Week{" "}
+              {data.currentWeek}.
             </p>
           </>
         )}
