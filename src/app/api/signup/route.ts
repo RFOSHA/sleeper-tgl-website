@@ -1,17 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
-import { createClient } from '@supabase/supabase-js';
 
 // Instantiated lazily inside the handler so the build doesn't fail without env vars
 function getResend() {
   return new Resend(process.env.RESEND_API_KEY);
-}
-
-function getSupabase() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
 }
 
 interface SignupPayload {
@@ -34,28 +26,12 @@ export async function POST(req: NextRequest) {
 
   const industryDisplay = industry === 'Other' && industryOther ? `Other – ${industryOther}` : industry;
 
-  const supabase = getSupabase();
-
-  // Insert into Supabase
-  const { error: dbError } = await supabase.from('signups').insert({
-    first_name: firstName,
-    last_name: lastName,
-    email,
-    company: company || null,
-    job_title: jobTitle || null,
-    industry: industryDisplay,
-  });
-
-  if (dbError) {
-    console.error('Supabase insert error:', dbError);
-    return NextResponse.json({ error: 'Failed to save signup. Please try again.' }, { status: 500 });
-  }
-
-  // Send notification email
+  // The notification email is the only record of a signup, so a failed send has
+  // to surface as an error rather than being logged and swallowed.
   const { error: emailError } = await getResend().emails.send({
-    // from: 'The Giving League <onboarding@resend.dev>',
     from: 'The Giving League <notifications@thegivingleague.org>',
-    to: 'nate.mcgee@thegivingleague.org',
+    to: ['nate.mcgee@thegivingleague.org', 'ryan.m.foshage@gmail.com', 'nathan.mcgee49@gmail.com'],
+    replyTo: email,
     subject: `New Sign-Up: ${firstName} ${lastName}`,
     html: `
       <h2>New Giving League Sign-Up</h2>
@@ -71,6 +47,10 @@ export async function POST(req: NextRequest) {
 
   if (emailError) {
     console.error('Resend send error:', emailError);
+    return NextResponse.json(
+      { error: 'Failed to submit signup. Please try again.' },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json({ ok: true });
