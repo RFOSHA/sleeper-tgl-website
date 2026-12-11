@@ -68,13 +68,22 @@ const ROW_TINT: Record<EntryStatus, string> = {
   awaiting: "",
 };
 
-export function StatusPill({ status }: { status: EntryStatus }) {
+const STATUS_LABEL_SHORT: Record<EntryStatus, string> = {
+  advancing: "IN",
+  advanced: "ADVANCED",
+  last_in: "LAST IN",
+  first_out: "FIRST OUT",
+  eliminated: "OUT",
+  awaiting: "AWAITING",
+};
+
+export function StatusPill({ status, short }: { status: EntryStatus; short?: boolean }) {
   return (
     <span
       className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide whitespace-nowrap ${STATUS_STYLE[status]}`}
     >
       <span aria-hidden>{STATUS_ICON[status]}</span>
-      {STATUS_LABEL[status]}
+      {short ? STATUS_LABEL_SHORT[status] : STATUS_LABEL[status]}
     </span>
   );
 }
@@ -127,15 +136,18 @@ export function StageTracker({
   ];
 
   return (
-    <div className="overflow-x-auto pt-3 pb-2 mb-8">
-      <div className="flex items-stretch gap-2 w-max mx-auto">
+    <div className="sm:overflow-x-auto pt-3 pb-2 mb-8">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:items-stretch sm:w-max sm:mx-auto">
       {stages.map((s, i) => {
         // The trophy only lights up once somebody has actually won it.
         const gold = s.champ ? !!champion : s.active;
         return (
-          <div key={i} className="flex items-stretch gap-2 shrink-0">
+          // `contents` lets the card itself be the grid item on phones.
+          <div key={i} className="contents sm:flex sm:items-stretch sm:gap-2 sm:shrink-0">
             <div
-              className={`relative rounded-xl border px-5 py-4 min-w-[168px] flex flex-col items-center text-center transition ${
+              className={`relative rounded-xl border px-3 py-4 sm:px-5 sm:min-w-[168px] flex flex-col items-center text-center transition ${
+                s.champ ? "col-span-2 sm:col-span-1" : ""
+              } ${
                 gold
                   ? "border-amber-400 bg-amber-400/10 shadow-[0_0_24px_-6px] shadow-amber-500/50"
                   : s.done
@@ -185,7 +197,7 @@ export function StageTracker({
             </div>
 
             {i < stages.length - 1 && (
-              <div className="flex items-center text-gray-600 text-xl">›</div>
+              <div className="hidden sm:flex items-center text-gray-600 text-xl">›</div>
             )}
           </div>
         );
@@ -199,17 +211,28 @@ export function StageTracker({
 // STANDINGS TABLE
 // ============================================================
 
-const GRID = "grid grid-cols-[3.5rem_1fr_4.5rem_6rem_10.5rem] gap-2 items-center";
+// Phones get rank / manager / points; SL and status fold into the manager cell.
+const GRID =
+  "grid grid-cols-[1.75rem_1fr_auto] sm:grid-cols-[3.5rem_1fr_4.5rem_6rem_10.5rem] gap-2 items-center";
 
-function RailLabel({ text, tone }: { text: string; tone: "green" | "red" }) {
+function RailLabel({
+  text,
+  shortText,
+  tone,
+}: {
+  text: string;
+  shortText: string;
+  tone: "green" | "red";
+}) {
   return (
     <div
-      className={`w-9 shrink-0 flex items-center justify-center ${
+      className={`w-6 sm:w-9 shrink-0 flex items-center justify-center ${
         tone === "green" ? "bg-emerald-800/70" : "bg-red-900/70"
       }`}
     >
-      <span className="[writing-mode:vertical-rl] rotate-180 text-[10px] font-bold tracking-widest text-white/90 py-3">
-        {text}
+      <span className="[writing-mode:vertical-rl] rotate-180 text-[9px] sm:text-[10px] font-bold tracking-widest text-white/90 py-3">
+        <span className="sm:hidden">{shortText}</span>
+        <span className="hidden sm:inline">{text}</span>
       </span>
     </div>
   );
@@ -217,16 +240,31 @@ function RailLabel({ text, tone }: { text: string; tone: "green" | "red" }) {
 
 function Row({ entry }: { entry: PlayoffEntry }) {
   return (
-    <div className={`${GRID} px-4 py-2.5 border-b border-gray-800/80 ${ROW_TINT[entry.status]}`}>
-      <div className="text-gray-400 font-semibold tabular-nums">{entry.rank}</div>
-      <div className="font-medium truncate" title={entry.manager}>
-        {entry.manager}
+    <div
+      className={`${GRID} px-2 sm:px-4 py-2.5 border-b border-gray-800/80 ${
+        ROW_TINT[entry.status]
+      }`}
+    >
+      <div className="text-gray-400 font-semibold tabular-nums text-sm sm:text-base">
+        {entry.rank}
       </div>
-      <div>
+      <div className="min-w-0">
+        <div className="font-medium truncate text-sm sm:text-base" title={entry.manager}>
+          {entry.manager}
+        </div>
+        {/* On phones the SL and status columns ride under the name instead. */}
+        <div className="sm:hidden mt-1 flex items-center gap-1.5">
+          <SlBadge sl={entry.sl} />
+          <StatusPill status={entry.status} short />
+        </div>
+      </div>
+      <div className="hidden sm:block">
         <SlBadge sl={entry.sl} />
       </div>
-      <div className="font-bold tabular-nums text-right pr-2">{entry.points.toFixed(2)}</div>
-      <div>
+      <div className="font-bold tabular-nums text-right pr-1 sm:pr-2 text-sm sm:text-base">
+        {entry.points.toFixed(2)}
+      </div>
+      <div className="hidden sm:block">
         <StatusPill status={entry.status} />
       </div>
     </div>
@@ -240,21 +278,21 @@ export function StandingsTable({ round }: { round: PlayoffRound }) {
 
   return (
     <div className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
-      <div className="overflow-x-auto">
-        <div className="min-w-[700px]">
+      <div>
           <div
-            className={`${GRID} px-4 py-3 pl-[3.25rem] bg-gray-800/60 text-[11px] font-bold tracking-wider text-gray-400`}
+            className={`${GRID} px-2 sm:px-4 py-3 pl-8 sm:pl-[3.25rem] bg-gray-800/60 text-[10px] sm:text-[11px] font-bold tracking-wider text-gray-400`}
           >
-            <div>RANK</div>
+            <div>#</div>
             <div>MANAGER</div>
-            <div>SL</div>
-            <div className="text-right pr-2">POINTS</div>
-            <div>STATUS</div>
+            <div className="hidden sm:block">SL</div>
+            <div className="text-right pr-1 sm:pr-2">POINTS</div>
+            <div className="hidden sm:block">STATUS</div>
           </div>
 
           <div className="flex">
             <RailLabel
               text={upcoming ? `TOP ${round.advances} ADVANCE` : `ADVANCING (TOP ${round.advances})`}
+              shortText={upcoming ? `TOP ${round.advances}` : "ADVANCING"}
               tone="green"
             />
             <div className="flex-1">
@@ -277,6 +315,7 @@ export function StandingsTable({ round }: { round: PlayoffRound }) {
             <div className="flex">
               <RailLabel
                 text={upcoming ? "MUST CLIMB" : `ELIMINATED (BOTTOM ${out.length})`}
+                shortText={upcoming ? "MUST CLIMB" : "ELIMINATED"}
                 tone="red"
               />
               <div className="flex-1">
@@ -286,7 +325,6 @@ export function StandingsTable({ round }: { round: PlayoffRound }) {
               </div>
             </div>
           )}
-        </div>
       </div>
     </div>
   );
