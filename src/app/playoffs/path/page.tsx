@@ -1,12 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { PlayoffSubNav, SlBadge, StageTracker } from "@/components/playoffs/PlayoffUI";
+import {
+  LineupModal,
+  PlayoffSubNav,
+  SlBadge,
+  StageTracker,
+} from "@/components/playoffs/PlayoffUI";
 import type { PlayoffData, PlayoffRound } from "@/lib/playoffs";
 
 function RoundColumn({ round }: { round: PlayoffRound }) {
   const live = round.state === "live";
   const upcoming = round.state === "upcoming";
+  const [openManager, setOpenManager] = useState<string | null>(null);
+  const open = openManager
+    ? round.entries.find((e) => e.manager === openManager) ?? null
+    : null;
 
   return (
     <div
@@ -62,8 +71,22 @@ function RoundColumn({ round }: { round: PlayoffRound }) {
               }`}
             >
               <span className="w-5 text-xs text-gray-500 tabular-nums">{e.rank}</span>
-              <span className="flex-1 truncate" title={e.manager}>
-                {upcoming ? (
+              <span className="flex-1 truncate">
+                {e.lineup?.length ? (
+                  <button
+                    onClick={() => setOpenManager(e.manager)}
+                    title={`${e.manager} — see lineup`}
+                    className="block w-full text-left truncate hover:text-amber-300 hover:underline decoration-dotted underline-offset-2 transition"
+                  >
+                    {survived ? (
+                      <span className="text-white font-medium">{e.manager}</span>
+                    ) : (
+                      <span className="text-gray-500 line-through decoration-red-500/60">
+                        {e.manager}
+                      </span>
+                    )}
+                  </button>
+                ) : upcoming ? (
                   <span className="text-gray-300">{e.manager}</span>
                 ) : survived ? (
                   <span className="text-white font-medium">{e.manager}</span>
@@ -74,13 +97,24 @@ function RoundColumn({ round }: { round: PlayoffRound }) {
                 )}
               </span>
               <SlBadge sl={e.sl} />
-              <span className="w-14 text-right tabular-nums text-xs font-semibold text-gray-300">
-                {upcoming ? "—" : e.points.toFixed(2)}
+              <span className="w-14 text-right tabular-nums text-xs leading-tight">
+                <span className="font-semibold text-gray-300">
+                  {upcoming ? "—" : e.points.toFixed(2)}
+                </span>
+                {e.projected !== null && (
+                  <span className="block text-[10px] text-gray-500">
+                    proj {e.projected.toFixed(2)}
+                  </span>
+                )}
               </span>
             </div>
           );
         })}
       </div>
+
+      {open && (
+        <LineupModal round={round} entry={open} onClose={() => setOpenManager(null)} />
+      )}
     </div>
   );
 }
@@ -178,7 +212,9 @@ export default function PlayoffsPathPage() {
               {data.fieldSource === "auto"
                 ? `Field seeded by regular-season points across all 5 SLs, Weeks 1–${data.seedingThroughWeek}.`
                 : `The ${data.rounds[0]?.field ?? 16}-team playoff field is locked.`}{" "}
-              Each round advances on that week&apos;s points alone. Currently Week{" "}
+              Each round advances on that week&apos;s points alone. PROJ is the projected
+              final: banked points for finished starters plus projections for the rest.
+              Currently Week{" "}
               {data.currentWeek}.
             </p>
           </>

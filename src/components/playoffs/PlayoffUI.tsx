@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import {
   STATUS_LABEL,
   type EntryStatus,
+  type LineupSlot,
   type PlayoffEntry,
   type PlayoffRound,
 } from "@/lib/playoffs";
@@ -46,6 +48,7 @@ const STATUS_STYLE: Record<EntryStatus, string> = {
   advanced: "bg-emerald-500/15 text-emerald-400",
   last_in: "bg-amber-500/20 text-amber-300",
   first_out: "bg-red-500/20 text-red-300",
+  currently_eliminated: "bg-red-500/10 text-red-400",
   eliminated: "bg-red-500/10 text-red-400",
   awaiting: "bg-gray-700/40 text-gray-400",
 };
@@ -55,6 +58,7 @@ const STATUS_ICON: Record<EntryStatus, string> = {
   advanced: "✔",
   last_in: "⚠",
   first_out: "!",
+  currently_eliminated: "✕",
   eliminated: "✕",
   awaiting: "•",
 };
@@ -64,15 +68,17 @@ const ROW_TINT: Record<EntryStatus, string> = {
   advanced: "bg-emerald-500/5",
   last_in: "bg-amber-500/10 ring-1 ring-inset ring-amber-500/40",
   first_out: "bg-red-500/10 ring-1 ring-inset ring-red-500/40",
+  currently_eliminated: "bg-red-500/[0.03]",
   eliminated: "bg-red-500/[0.03]",
   awaiting: "",
 };
 
 const STATUS_LABEL_SHORT: Record<EntryStatus, string> = {
-  advancing: "IN",
-  advanced: "ADVANCED",
+  advancing: "IN NOW",
+  currently_eliminated: "OUT NOW",
   last_in: "LAST IN",
   first_out: "FIRST OUT",
+  advanced: "IN",
   eliminated: "OUT",
   awaiting: "AWAITING",
 };
@@ -212,8 +218,11 @@ export function StageTracker({
 // ============================================================
 
 // Phones get rank / manager / points; SL and status fold into the manager cell.
+// Phones: rank / manager / points. sm: PROJ and STATUS join. lg: SL gets its
+// own column too (xl) - below that it rides under the manager's name so long names
+// such as PeakedInHighSkool are not truncated.
 const GRID =
-  "grid grid-cols-[1.75rem_1fr_auto] sm:grid-cols-[3.5rem_1fr_4.5rem_6rem_10.5rem] gap-2 items-center";
+  "grid grid-cols-[1.75rem_1fr_auto] sm:grid-cols-[2.5rem_1fr_4.75rem_4.75rem_11.25rem] xl:grid-cols-[2.5rem_1fr_3.5rem_5rem_5rem_11.25rem] gap-2 items-center";
 
 function RailLabel({
   text,
@@ -238,7 +247,16 @@ function RailLabel({
   );
 }
 
-function Row({ entry }: { entry: PlayoffEntry }) {
+function Row({ entry, onOpen }: { entry: PlayoffEntry; onOpen: () => void }) {
+  // Once every starter's game is over the projection IS the score.
+  const settled =
+    entry.startersTotal !== null && entry.startersFinal === entry.startersTotal;
+  const lockLabel =
+    entry.startersTotal === null
+      ? undefined
+      : `${entry.startersFinal} of ${entry.startersTotal} starters finished`;
+  const hasLineup = !!entry.lineup?.length;
+
   return (
     <div
       className={`${GRID} px-2 sm:px-4 py-2.5 border-b border-gray-800/80 ${
@@ -249,23 +267,244 @@ function Row({ entry }: { entry: PlayoffEntry }) {
         {entry.rank}
       </div>
       <div className="min-w-0">
-        <div className="font-medium truncate text-sm sm:text-base" title={entry.manager}>
-          {entry.manager}
-        </div>
-        {/* On phones the SL and status columns ride under the name instead. */}
-        <div className="sm:hidden mt-1 flex items-center gap-1.5">
+        {hasLineup ? (
+          <button
+            onClick={onOpen}
+            title={`${entry.manager} — see lineup`}
+            className="block w-full text-left font-medium truncate text-sm sm:text-base hover:text-amber-300 hover:underline decoration-dotted underline-offset-2 transition"
+          >
+            {entry.manager}
+          </button>
+        ) : (
+          <div className="font-medium truncate text-sm sm:text-base" title={entry.manager}>
+            {entry.manager}
+          </div>
+        )}
+        <div className="xl:hidden mt-1 flex items-center gap-1.5">
           <SlBadge sl={entry.sl} />
-          <StatusPill status={entry.status} short />
+          <span className="sm:hidden">
+            <StatusPill status={entry.status} short />
+          </span>
         </div>
       </div>
-      <div className="hidden sm:block">
+      <div className="hidden xl:block">
         <SlBadge sl={entry.sl} />
       </div>
-      <div className="font-bold tabular-nums text-right pr-1 sm:pr-2 text-sm sm:text-base">
-        {entry.points.toFixed(2)}
+      <div className="text-right pr-1 sm:pr-2">
+        <div className="font-bold tabular-nums text-sm sm:text-base">
+          {entry.points.toFixed(2)}
+        </div>
+        {/* Phones have no room for a PROJ column, so it tucks under the score. */}
+        <div className="sm:hidden text-[11px] text-gray-500 tabular-nums">
+          {entry.projected === null ? "—" : `proj ${entry.projected.toFixed(2)}`}
+        </div>
+      </div>
+      <div
+        className={`hidden sm:block tabular-nums text-right pr-2 leading-tight ${
+          settled ? "text-gray-600" : "text-gray-300"
+        }`}
+        title={lockLabel}
+      >
+        <div className="font-semibold">
+          {entry.projected === null ? "—" : entry.projected.toFixed(2)}
+        </div>
+        {entry.startersTotal ? (
+          <div className="text-[10px] font-normal text-gray-500">
+            {settled ? "final" : `${entry.startersFinal}/${entry.startersTotal} in`}
+          </div>
+        ) : null}
       </div>
       <div className="hidden sm:block">
         <StatusPill status={entry.status} />
+      </div>
+    </div>
+  );
+}
+
+const GAME_STATE_LABEL: Record<LineupSlot["gameState"], string> = {
+  final: "FINAL",
+  in_game: "PLAYING",
+  pre_game: "YET TO PLAY",
+  unknown: "—",
+};
+
+const GAME_STATE_STYLE: Record<LineupSlot["gameState"], string> = {
+  final: "bg-gray-700/50 text-gray-300",
+  in_game: "bg-emerald-500/20 text-emerald-300",
+  pre_game: "bg-amber-500/20 text-amber-300",
+  unknown: "bg-gray-800 text-gray-500",
+};
+
+export function LineupModal({
+  entry,
+  round,
+  onClose,
+}: {
+  entry: PlayoffEntry;
+  round: PlayoffRound;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    // Keep the page behind the modal from scrolling under it.
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [onClose]);
+
+  const lineup = entry.lineup ?? [];
+  const banked = lineup
+    .filter((p) => p.gameState === "final")
+    .reduce((a, p) => a + p.points, 0);
+  const remaining = lineup.filter((p) => p.gameState !== "final");
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      onClick={onClose}
+      role="presentation"
+    >
+      <div
+        className="bg-gray-900 border border-gray-700 w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl max-h-[88vh] flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${entry.manager} lineup`}
+      >
+        <div className="px-5 py-4 border-b border-gray-800 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h3 className="text-xl font-extrabold truncate">{entry.manager}</h3>
+              <SlBadge sl={entry.sl} />
+            </div>
+            <div className="text-xs text-gray-400 mt-1">
+              Week {round.week} — {round.name} · #{entry.seed} seed ·{" "}
+              <StatusPill status={entry.status} short />
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            className="shrink-0 w-8 h-8 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 text-lg leading-none"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 divide-x divide-gray-800 border-b border-gray-800 text-center">
+          <div className="py-3">
+            <div className="text-[10px] font-bold tracking-wider text-gray-500">POINTS</div>
+            <div className="text-lg font-extrabold tabular-nums">
+              {entry.points.toFixed(2)}
+            </div>
+          </div>
+          <div className="py-3">
+            <div className="text-[10px] font-bold tracking-wider text-gray-500">PROJECTED</div>
+            <div className="text-lg font-extrabold tabular-nums text-amber-300">
+              {entry.projected === null ? "—" : entry.projected.toFixed(2)}
+            </div>
+          </div>
+          <div className="py-3">
+            <div className="text-[10px] font-bold tracking-wider text-gray-500">LOCKED IN</div>
+            <div className="text-lg font-extrabold tabular-nums">
+              {entry.startersFinal ?? "—"}
+              <span className="text-gray-500 text-sm">/{entry.startersTotal ?? "—"}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="overflow-y-auto">
+          {lineup.length === 0 ? (
+            <p className="px-5 py-10 text-center text-sm text-gray-500">
+              No lineup published for this week yet.
+            </p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead className="bg-gray-800/60 text-[10px] font-bold tracking-wider text-gray-400">
+                <tr>
+                  <th className="text-left px-3 py-2 w-12">SLOT</th>
+                  <th className="text-left px-2 py-2">PLAYER</th>
+                  <th className="text-right px-2 py-2 w-14">PTS</th>
+                  <th className="text-right px-2 py-2 w-14">PROJ</th>
+                  <th className="text-right px-3 py-2 w-24 hidden sm:table-cell">STATUS</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-800">
+                {lineup.map((p, i) => {
+                  const isFinal = p.gameState === "final";
+                  return (
+                    <tr key={`${p.playerId}-${i}`} className={isFinal ? "" : "bg-amber-500/5"}>
+                      <td className="px-3 py-2 text-[11px] font-bold text-gray-500">{p.slot}</td>
+                      <td className="px-2 py-2 min-w-0">
+                        <div className="font-medium truncate">{p.name}</div>
+                        <div className="text-[11px] text-gray-500">
+                          {p.position} · {p.team}
+                          {p.opponent ? ` vs ${p.opponent}` : ""}
+                          {p.injury ? (
+                            <span className="text-red-400 font-semibold"> · {p.injury}</span>
+                          ) : null}
+                          <span className="sm:hidden">
+                            {" "}
+                            ·{" "}
+                            <span className={isFinal ? "text-gray-400" : "text-amber-300"}>
+                              {GAME_STATE_LABEL[p.gameState]}
+                            </span>
+                          </span>
+                        </div>
+                      </td>
+                      <td
+                        className={`px-2 py-2 text-right tabular-nums font-semibold ${
+                          isFinal ? "text-white" : "text-gray-400"
+                        }`}
+                      >
+                        {p.points.toFixed(2)}
+                      </td>
+                      <td
+                        className={`px-2 py-2 text-right tabular-nums ${
+                          isFinal ? "text-gray-600" : "text-amber-300 font-semibold"
+                        }`}
+                      >
+                        {p.projected === null ? "—" : p.projected.toFixed(2)}
+                      </td>
+                      <td className="px-3 py-2 text-right hidden sm:table-cell">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            GAME_STATE_STYLE[p.gameState]
+                          }`}
+                        >
+                          {GAME_STATE_LABEL[p.gameState]}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        {lineup.length > 0 && (
+          <div className="px-5 py-3 border-t border-gray-800 text-xs text-gray-500">
+            {banked.toFixed(2)} banked from {lineup.length - remaining.length} finished{" "}
+            {lineup.length - remaining.length === 1 ? "starter" : "starters"}
+            {remaining.length > 0 && (
+              <>
+                {" "}
+                · {remaining.length} still to play, counted at projection (
+                <span className="text-amber-300">
+                  {remaining.map((p) => p.name.split(" ").slice(-1)[0]).join(", ")}
+                </span>
+                )
+              </>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -275,6 +514,12 @@ export function StandingsTable({ round }: { round: PlayoffRound }) {
   const advancing = round.entries.slice(0, round.advances);
   const out = round.entries.slice(round.advances);
   const upcoming = round.state === "upcoming";
+  const [openManager, setOpenManager] = useState<string | null>(null);
+
+  // Track by name rather than the object so the modal survives a data refresh.
+  const open = openManager
+    ? round.entries.find((e) => e.manager === openManager) ?? null
+    : null;
 
   return (
     <div className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
@@ -284,8 +529,9 @@ export function StandingsTable({ round }: { round: PlayoffRound }) {
           >
             <div>#</div>
             <div>MANAGER</div>
-            <div className="hidden sm:block">SL</div>
+            <div className="hidden xl:block">SL</div>
             <div className="text-right pr-1 sm:pr-2">POINTS</div>
+            <div className="hidden sm:block text-right pr-2">PROJ</div>
             <div className="hidden sm:block">STATUS</div>
           </div>
 
@@ -297,7 +543,7 @@ export function StandingsTable({ round }: { round: PlayoffRound }) {
             />
             <div className="flex-1">
               {advancing.map((e) => (
-                <Row key={e.manager} entry={e} />
+                <Row key={e.manager} entry={e} onOpen={() => setOpenManager(e.manager)} />
               ))}
             </div>
           </div>
@@ -320,12 +566,16 @@ export function StandingsTable({ round }: { round: PlayoffRound }) {
               />
               <div className="flex-1">
                 {out.map((e) => (
-                  <Row key={e.manager} entry={e} />
+                  <Row key={e.manager} entry={e} onOpen={() => setOpenManager(e.manager)} />
                 ))}
               </div>
             </div>
           )}
       </div>
+
+      {open && (
+        <LineupModal round={round} entry={open} onClose={() => setOpenManager(null)} />
+      )}
     </div>
   );
 }

@@ -112,7 +112,7 @@ export default function PlayoffsLivePage() {
                     Week {round.week} — {round.name}
                   </h2>
                   <p className="italic text-gray-400 mt-1">
-                    {round.state === "complete"
+                    {round.finalized
                       ? "Final results"
                       : round.state === "live"
                       ? "Live playoff standings"
@@ -123,7 +123,9 @@ export default function PlayoffsLivePage() {
                   <div className="flex items-center justify-center gap-2 mt-2 text-sm text-gray-500">
                     <span
                       className={`w-2 h-2 rounded-full ${
-                        round.state === "live" ? "bg-emerald-500 animate-pulse" : "bg-gray-600"
+                        round.state === "live" && !round.finalized
+                          ? "bg-emerald-500 animate-pulse"
+                          : "bg-gray-600"
                       }`}
                     />
                     Updates every 15 minutes
@@ -159,7 +161,9 @@ export default function PlayoffsLivePage() {
               {data.fieldSource === "auto"
                 ? `Field seeded by regular-season points across all 5 SLs, Weeks 1–${data.seedingThroughWeek}.`
                 : `The ${data.rounds[0]?.field ?? 16}-team playoff field is locked.`}{" "}
-              Each round advances on that week&apos;s points alone.
+              Each round advances on that week&apos;s points alone. PROJ is the projected
+              final: points already banked by starters whose NFL game is over, plus
+              Sleeper&apos;s projection for everyone still to play.
             </p>
           </>
         )}
